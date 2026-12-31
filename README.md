@@ -32,7 +32,7 @@ Always on: AdSense slots (top, in-article, sidebar, optional Auto ads), `ads.txt
 
 ## How it stays fast
 
-* Every page is generated once and cached (Cloudflare R2). Visitors get stored HTML; nothing is rendered per visit.
+* Every page is generated once and cached (Cloudflare R2). Visitors get stored HTML; nothing is rendered per visit. Each deploy stores a fresh set of pages, then `scripts/clean-old-cache.ts` removes the sets older than the previous deploy.
 * When you publish or edit in Sanity, a webhook expires **only the affected cache tags** (one article → that article, its category, and the lists it appears in — not the whole site).
 * The theme (colours, fonts, radius) is written into the HTML on the server, so there is no flash and no extra request.
 * Only the two fonts a site picked are sent, as preloaded Latin-subset files. No Google Fonts.
@@ -62,6 +62,7 @@ Useful commands:
 | `npm run bulk-import -- ./articles --upload-images` | Publishes Markdown files as articles — see below. |
 | `npm run cf:preview` | Builds and runs the site locally in the real Cloudflare runtime. |
 | `npm run cf:deploy` | Builds and deploys from your computer (needs Cloudflare login). |
+| `npm run cf:clean` | Deletes page copies from old builds in R2, keeping the live build and the one before it. Runs by itself after every deploy. |
 | `npm run sync-fonts` | After adding a font: copies its files into `public/fonts`. |
 | `npm run lint` / `npm run typecheck` | Checks. |
 
