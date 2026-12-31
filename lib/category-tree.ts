@@ -67,3 +67,21 @@ export function categoryAncestors<T extends { _id: string; parentId?: string }>(
   }
   return out
 }
+
+/**
+ * Ids of a category and of every category below it, at any depth (the category itself first).
+ * Works on ids, for the light category list the menu uses. Safe against a loop in the data.
+ */
+export function categoryBranchIds<T extends { _id: string; parentId?: string }>(rootId: string, all: T[]): string[] {
+  const out = [rootId]
+  const seen = new Set(out)
+  for (let i = 0; i < out.length; i++) {
+    for (const c of all) {
+      if (c.parentId === out[i] && !seen.has(c._id)) {
+        seen.add(c._id)
+        out.push(c._id)
+      }
+    }
+  }
+  return out
+}

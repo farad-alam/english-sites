@@ -1,7 +1,7 @@
 import { cache } from 'react'
 import { sanityFetch } from './client'
 import { PAGE_SIZE } from '@/lib/config'
-import { withTotalCounts } from '@/lib/category-tree'
+import { categoryAncestors, categoryBranchIds, withTotalCounts } from '@/lib/category-tree'
 import type {
   AffiliateLinkData,
   Author,
@@ -189,31 +189,55 @@ export const getPostBySlug = cache(async (slug: string): Promise<Post | null> =>
 })
 
 /**
- * Same-category articles first; if there are fewer than `limit`, the newest
- * articles from elsewhere fill the gaps. The second query (and its broad
- * "posts" tag) only runs for small categories, so on a mature site publishing
- * one article does not invalidate every other article page.
+ * Related articles for an article page. Same-category articles come first. If there are fewer
+ * than `limit`, the gaps are filled from the nearest wider circle of the category tree: the
+ * categories below it, then everything under its parent, then everything under its main category.
+ *
+ * Each step is cached under the tags of the categories it reads, so publishing an article
+ * refreshes only the article pages near it in the tree, not every article on the site.
+ * The newest-from-anywhere query (and its broad "posts" tag) is the last resort, used only when
+ * the whole main category is still too small, or the article has no category.
  */
 export const getRelatedPosts = cache(
   async (categoryId: string | undefined, excludeId: string, limit = 4): Promise<PostCardData[]> => {
-    const same = categoryId
-      ? await sanityFetch<PostCardData[]>({
-          query: `*[${LISTED} && _id != $excludeId && category._ref == $categoryId]
-            | order(publishedAt desc) [0...$limit] ${POST_CARD}`,
-          params: { excludeId, categoryId, limit },
-          tags: [`category:${categoryId}`],
+    let picked: PostCardData[] = []
+
+    if (categoryId) {
+      picked = await sanityFetch<PostCardData[]>({
+        query: `*[${LISTED} && _id != $excludeId && category._ref == $categoryId]
+          | order(publishedAt desc) [0...$limit] ${POST_CARD}`,
+        params: { excludeId, categoryId, limit },
+        tags: [`category:${categoryId}`],
+        fallback: [],
+      })
+      if (picked.length >= limit) return picked
+
+      // Widen step by step: this category's branch, its parent's branch, ... its main category's branch.
+      const all = await getNavCategories()
+      const scopes = [categoryId, ...categoryAncestors(categoryId, all).reverse().map((c) => c._id)]
+      const seen = new Set<string>([categoryId])
+      for (const scope of scopes) {
+        const ids = categoryBranchIds(scope, all).filter((id) => !seen.has(id))
+        if (!ids.length) continue
+        ids.forEach((id) => seen.add(id))
+        const more = await sanityFetch<PostCardData[]>({
+          query: `*[${LISTED} && category._ref in $ids && !(_id in $skip)] | order(publishedAt desc) [0...$limit] ${POST_CARD}`,
+          params: { ids, skip: [excludeId, ...picked.map((p) => p._id)], limit: limit - picked.length },
+          tags: categoryTags(ids),
           fallback: [],
         })
-      : []
-    if (same.length >= limit) return same
+        picked = [...picked, ...more]
+        if (picked.length >= limit) return picked
+      }
+    }
 
     const others = await sanityFetch<PostCardData[]>({
       query: `*[${LISTED} && !(_id in $skip)] | order(publishedAt desc) [0...$limit] ${POST_CARD}`,
-      params: { skip: [excludeId, ...same.map((p) => p._id)], limit: limit - same.length },
+      params: { skip: [excludeId, ...picked.map((p) => p._id)], limit: limit - picked.length },
       tags: ['posts'],
       fallback: [],
     })
-    return [...same, ...others]
+    return [...picked, ...others]
   },
 )
 
