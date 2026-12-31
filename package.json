@@ -13,12 +13,13 @@
     "cf:config": "tsx scripts/generate-wrangler.ts",
     "cf:build": "node scripts/clear-fetch-cache.mjs && npm run cf:config && opennextjs-cloudflare build",
     "cf:preview": "npm run cf:build && opennextjs-cloudflare preview",
-    "cf:deploy": "node scripts/clear-fetch-cache.mjs && npm run cf:config && opennextjs-cloudflare build && opennextjs-cloudflare deploy --keep-vars",
+    "cf:deploy": "node scripts/clear-fetch-cache.mjs && npm run cf:config && opennextjs-cloudflare build && opennextjs-cloudflare deploy --keep-vars && npm run cf:clean",
+    "cf:clean": "tsx scripts/clean-old-cache.ts",
     "studio:deploy": "sanity deploy",
     "seed": "tsx scripts/seed.ts",
     "bulk-import": "tsx scripts/bulk-import.ts",
     "sync-fonts": "tsx scripts/sync-fonts.ts",
-    "cf:ship": "tsx scripts/generate-wrangler.ts && opennextjs-cloudflare deploy --keep-vars"
+    "cf:ship": "tsx scripts/generate-wrangler.ts && opennextjs-cloudflare deploy --keep-vars && npm run cf:clean"
   },
   "dependencies": {
     "@sanity/image-url": "^2.1.1",
